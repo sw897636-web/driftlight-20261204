@@ -4,28 +4,45 @@
   'use strict';
   window.SE = window.SE || {};
   var TAU = Math.PI * 2;
-  // Deterministic starfield, built once.
+  // Deterministic starfield, built once. Three parallax layers, each star
+  // carries a tinted colour and the brightest ones get a glow + sparkle.
   var STARS = (function () {
     var layers = [];
     var seeds = [11, 23, 37];
-    var counts = [110, 70, 45];
-    var sizes = [1.1, 1.6, 2.2];
+    var counts = [180, 120, 70];
+    var sizes = [1.0, 1.5, 2.1];
     for (var l = 0; l < 3; l++) {
       var arr = [];
       for (var i = 0; i < counts[l]; i++) {
         var h1 = Math.sin(seeds[l] * 127.1 + i * 311.7) * 43758.5453;
         var h2 = Math.sin(seeds[l] * 269.5 + i * 183.3) * 28001.3757;
+        var h3 = (h1 * 13.7) - Math.floor(h1 * 13.7);
         arr.push({
           x: (h1 - Math.floor(h1)) * 2400,
           y: (h2 - Math.floor(h2)) * 1500,
           r: 0.5 + ((h1 * 7.3) - Math.floor(h1 * 7.3)) * sizes[l],
-          tw: (h2 * 5.1 - Math.floor(h2 * 5.1)) * TAU
+          tw: (h2 * 5.1 - Math.floor(h2 * 5.1)) * TAU,
+          color: h3 < 0.68 ? '#f2ead8' : (h3 < 0.84 ? '#a8e6dd' : '#e8c27a'),
+          bright: l === 2 && ((h2 * 3.3) - Math.floor(h2 * 3.3)) < 0.22
         });
       }
       layers.push({ f: [0.15, 0.4, 0.72][l], stars: arr });
     }
     return layers;
   })();
+  function hexA(hex, a) {
+    var r = parseInt(hex.slice(1, 3), 16);
+    var g = parseInt(hex.slice(3, 5), 16);
+    var b = parseInt(hex.slice(5, 7), 16);
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + a + ')';
+  }
+  // Wrap a parallax coordinate so the starfield tiles across the whole world.
+  function wrapStar(v, span, view) {
+    var m = v % span;
+    if (m < 0) m += span;
+    if (m > view) m -= span;
+    return m;
+  }
   function circle(ctx, x, y, r) {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
@@ -44,34 +61,58 @@
   SE.drawStarfield = function (ctx, cam, now) {
     var C = SE.C;
     var g = ctx.createLinearGradient(0, 0, 0, C.CANVAS_H);
-    g.addColorStop(0, '#0d1033');
-    g.addColorStop(0.6, C.COLORS.bg);
-    g.addColorStop(1, C.COLORS.bgDeep);
+    g.addColorStop(0, '#0e1138');
+    g.addColorStop(0.55, C.COLORS.bg);
+    g.addColorStop(1, '#080a20');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, C.CANVAS_W, C.CANVAS_H);
-    // Two faint nebula washes, fixed in world space.
-    var neb = ctx.createRadialGradient(1900, 300, 10, 1900, 300, 520);
-    neb.addColorStop(0, 'rgba(79, 214, 200, 0.06)');
-    neb.addColorStop(1, 'rgba(79, 214, 200, 0)');
-    ctx.fillStyle = neb;
-    ctx.fillRect(0, 0, C.CANVAS_W, C.CANVAS_H);
-    var neb2 = ctx.createRadialGradient(420, 1150, 10, 420, 1150, 460);
-    neb2.addColorStop(0, 'rgba(199, 146, 234, 0.06)');
-    neb2.addColorStop(1, 'rgba(199, 146, 234, 0)');
-    ctx.fillStyle = neb2;
-    ctx.fillRect(0, 0, C.CANVAS_W, C.CANVAS_H);
+    // Nebula washes, fixed in screen space (canvas coords, not world coords).
+    var washes = [
+      { x: 780, y: 110, r: 430, c: '79, 214, 200', a: 0.10 },
+      { x: 170, y: 500, r: 390, c: '199, 146, 234', a: 0.10 },
+      { x: 480, y: 640, r: 520, c: '79, 214, 200', a: 0.07 },
+      { x: 950, y: 560, r: 340, c: '232, 194, 122', a: 0.05 }
+    ];
+    for (var w = 0; w < washes.length; w++) {
+      var ws = washes[w];
+      var neb = ctx.createRadialGradient(ws.x, ws.y, 10, ws.x, ws.y, ws.r);
+      neb.addColorStop(0, 'rgba(' + ws.c + ', ' + ws.a + ')');
+      neb.addColorStop(1, 'rgba(' + ws.c + ', 0)');
+      ctx.fillStyle = neb;
+      ctx.fillRect(0, 0, C.CANVAS_W, C.CANVAS_H);
+    }
     for (var l = 0; l < STARS.length; l++) {
       var layer = STARS[l];
       var ox = cam.x * layer.f;
       var oy = cam.y * layer.f;
       for (var i = 0; i < layer.stars.length; i++) {
         var s = layer.stars[i];
-        var x = s.x - ox;
-        var y = s.y - oy;
-        if (x < -4 || x > C.CANVAS_W + 4 || y < -4 || y > C.CANVAS_H + 4) continue;
+        var x = wrapStar(s.x - ox, C.WORLD_W, C.CANVAS_W);
+        var y = wrapStar(s.y - oy, C.WORLD_H, C.CANVAS_H);
+        if (x < -6 || x > C.CANVAS_W + 6 || y < -6 || y > C.CANVAS_H + 6) continue;
         var a = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now * 0.7 + s.tw));
         ctx.globalAlpha = a;
-        disc(ctx, x, y, s.r, '#f2ead8');
+        if (s.bright) {
+          ctx.save();
+          ctx.shadowColor = s.color;
+          ctx.shadowBlur = 8;
+          disc(ctx, x, y, s.r + 0.8, s.color);
+          ctx.restore();
+          // Four-point sparkle on the brightest stars.
+          if (s.r > 2.4) {
+            ctx.save();
+            ctx.globalAlpha = a * 0.8;
+            ctx.strokeStyle = s.color;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y);
+            ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5);
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          disc(ctx, x, y, s.r, s.color);
+        }
       }
     }
     ctx.globalAlpha = 1;
@@ -79,14 +120,28 @@
   function drawRim(ctx, r, color) {
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.8;
-    ctx.lineWidth = 1.5;
+    // Wide soft pass, then a thin bright pass — the crescent reads at a glance.
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.92, -Math.PI * 0.75, -Math.PI * 0.15);
+    ctx.arc(0, 0, r * 0.92, -Math.PI * 0.8, -Math.PI * 0.1);
+    ctx.stroke();
+    ctx.globalAlpha = 0.95;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.92, -Math.PI * 0.8, -Math.PI * 0.1);
     ctx.stroke();
     ctx.restore();
   }
-  SE.drawSite = function (ctx, site, cam, now) {
+  // Soft glow halo behind a site so it reads as a place, not a flat dot.
+  function drawHalo(ctx, r, color, strength) {
+    var g = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 2.4);
+    g.addColorStop(0, hexA(color, 0.20 * strength));
+    g.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(-r * 2.4, -r * 2.4, r * 4.8, r * 4.8);
+  }
+  SE.drawSite = function (ctx, site, cam, now, ship) {
     var C = SE.C;
     var sx = site.x - cam.x;
     var sy = site.y - cam.y;
@@ -110,7 +165,10 @@
     var collected = site.vis === 'collected';
     if (collected) ctx.globalAlpha = 0.55;
     ctx.translate(sx, sy);
+    // Every visible site gets a soft halo in its own colour.
+    if (site.type !== 'HOME') drawHalo(ctx, r, t.color, collected ? 0.4 : 1);
     if (site.type === 'HOME') {
+      drawHalo(ctx, r, C.COLORS.cyan, 1);
       var pulse = 1 + 0.05 * Math.sin(now * 1.8);
       disc(ctx, 0, 0, r * 0.55, '#123a3a');
       ring(ctx, 0, 0, r * 0.55, C.COLORS.cyan, 2);
@@ -127,19 +185,24 @@
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, TAU);
       ctx.clip();
-      ctx.fillStyle = 'rgba(11, 14, 42, 0.28)';
-      for (var b = 0; b < 3; b++) {
+      ctx.fillStyle = 'rgba(11, 14, 42, 0.42)';
+      for (var b = 0; b < 4; b++) {
         ctx.fillRect(-r, decor.bands[b] * r, r * 2, r * 0.28);
       }
-      ctx.fillStyle = 'rgba(242, 234, 216, 0.35)';
+      ctx.fillStyle = 'rgba(242, 234, 216, 0.45)';
       ctx.fillRect(-r, -r * 0.55, r * 2, r * 0.14);
       ctx.restore();
       ctx.save();
       ctx.rotate(decor.ringTilt);
-      ctx.strokeStyle = 'rgba(242, 234, 216, 0.75)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(242, 234, 216, 0.95)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(0, 0, r * 1.45, r * 0.32, 0, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(242, 234, 216, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.62, r * 0.4, 0, 0, TAU);
       ctx.stroke();
       ctx.restore();
       drawRim(ctx, r, '#f2ead8');
@@ -158,7 +221,7 @@
       ctx.strokeStyle = C.COLORS.amber;
       ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(242, 169, 59, 0.6)';
+      ctx.strokeStyle = 'rgba(242, 169, 59, 0.85)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(-r * 0.5, -r * 0.1);
@@ -168,14 +231,14 @@
       ctx.stroke();
       var blink = 0.5 + 0.5 * Math.sin(now * 3 + site.seed);
       ctx.globalAlpha = (collected ? 0.55 : 1) * blink;
-      disc(ctx, r * 0.3, -r * 0.4, 2.5, '#ffd98a');
+      disc(ctx, r * 0.3, -r * 0.4, 3, '#ffd98a');
       ctx.globalAlpha = collected ? 0.55 : 1;
     } else if (site.type === 'FRACTURE') {
       // Pulsing anomalous polygon, never a circle.
       var pr = r * (1 + 0.12 * Math.sin(now * 2.2 + site.seed));
       ctx.save();
       ctx.shadowColor = C.COLORS.violet;
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = 26;
       ctx.fillStyle = 'rgba(199, 146, 234, 0.85)';
       ctx.beginPath();
       for (var p = 0; p < decor.spikes; p++) {
@@ -188,12 +251,12 @@
       ctx.fill();
       ctx.restore();
       disc(ctx, 0, 0, pr * 0.35, '#2a1740');
-      ring(ctx, 0, 0, pr * 1.25, 'rgba(199, 146, 234, 0.5)', 1.5);
+      ring(ctx, 0, 0, pr * 1.25, 'rgba(199, 146, 234, 0.7)', 2);
     } else if (site.type === 'COLD_CACHE') {
       // Cyan crystal diamond.
       ctx.save();
       ctx.shadowColor = C.COLORS.cyan;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 18;
       ctx.fillStyle = C.COLORS.cyan;
       ctx.beginPath();
       ctx.moveTo(0, -r);
@@ -211,26 +274,42 @@
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, TAU);
       ctx.clip();
-      ctx.fillStyle = 'rgba(11, 14, 42, 0.25)';
+      ctx.fillStyle = 'rgba(11, 14, 42, 0.38)';
       for (var bb = 0; bb < 3; bb++) {
-        ctx.fillRect(-r, decor.bands[bb] * r, r * 2, r * 0.22);
+        ctx.fillRect(-r, decor.bands[bb] * r, r * 2, r * 0.3);
       }
+      ctx.fillStyle = 'rgba(242, 234, 216, 0.20)';
+      ctx.fillRect(-r, -r * 0.85, r * 2, r * 0.12);
       for (var cc = 0; cc < decor.craters.length; cc++) {
         var cr = decor.craters[cc];
-        disc(ctx, cr.dx * r, cr.dy * r, cr.r * r, 'rgba(11, 14, 42, 0.35)');
+        disc(ctx, cr.dx * r, cr.dy * r, cr.r * r, 'rgba(11, 14, 42, 0.5)');
+        disc(ctx, cr.dx * r - cr.r * r * 0.3, cr.dy * r - cr.r * r * 0.3, cr.r * r * 0.35, 'rgba(242, 234, 216, 0.25)');
       }
       ctx.restore();
       drawRim(ctx, r, '#f2ead8');
     }
     ctx.restore();
-    // Labels and state marks.
+    // Labels and state marks. Dark backing pill keeps the text readable
+    // over the ship, flame or scan rings; the label drops lower when the
+    // ship is close so it clears the hull.
     ctx.save();
     if (collected) ctx.globalAlpha = 0.55;
     ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = site.vis === 'scanned' ? C.COLORS.cyan : C.COLORS.ivory;
     var label = site.name.toUpperCase() + (collected ? ' · SURVEYED' : '');
-    ctx.fillText(label, sx, sy + r + 15);
+    var lw = ctx.measureText(label).width;
+    var shipNear = ship && Math.hypot(sx - (ship.x - cam.x), sy - (ship.y - cam.y)) < 80;
+    var ly = sy + r + (shipNear ? 30 : 15);
+    // Keep the label clear of the top bar (pill spans ly-11..ly+5) and
+    // the bottom edge.
+    ly = Math.max(ly, 58);
+    ly = Math.min(ly, C.CANVAS_H - 6);
+    // Keep the label on-canvas when the site sits near the viewport edge.
+    var lx = Math.max(lw / 2 + 6, Math.min(C.CANVAS_W - lw / 2 - 6, sx));
+    ctx.fillStyle = 'rgba(7, 8, 24, 0.72)';
+    ctx.fillRect(lx - lw / 2 - 5, ly - 11, lw + 10, 16);
+    ctx.fillStyle = site.vis === 'scanned' ? C.COLORS.cyan : C.COLORS.ivory;
+    ctx.fillText(label, lx, ly);
     if (site.vis === 'scanned') {
       ctx.strokeStyle = C.COLORS.cyan;
       ctx.lineWidth = 1.5;
@@ -259,8 +338,8 @@
     ctx.save();
     // Wake trail.
     if (ship.trail.length > 1) {
-      ctx.strokeStyle = 'rgba(79, 214, 200, 0.35)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(79, 214, 200, 0.45)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       for (var i = 0; i < ship.trail.length; i++) {
         var tp = ship.trail[i];
@@ -273,9 +352,14 @@
     }
     ctx.translate(sx, sy);
     ctx.rotate(ship.angle);
-    // Thrust flame: amber, flickering.
+    // Slightly larger draw scale so the silhouette reads at a glance.
+    ctx.scale(1.25, 1.25);
+    // Thrust flame: amber, flickering, glowing.
     if (ship.thrusting) {
       var flick = 0.8 + 0.4 * Math.sin(now * 31);
+      ctx.save();
+      ctx.shadowColor = C.COLORS.amber;
+      ctx.shadowBlur = 14;
       ctx.fillStyle = C.COLORS.amber;
       ctx.beginPath();
       ctx.moveTo(-13, -5);
@@ -283,6 +367,7 @@
       ctx.lineTo(-13, 5);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
       ctx.fillStyle = C.COLORS.cyan;
       ctx.beginPath();
       ctx.moveTo(-13, -2.5);
@@ -309,7 +394,10 @@
     ctx.lineTo(-12, 6);
     ctx.closePath();
     ctx.fill();
-    // Oversized slanted solar sail on one side — the silhouette.
+    // Oversized slanted solar sail on one side — the silhouette. Glowing.
+    ctx.save();
+    ctx.shadowColor = C.COLORS.cyan;
+    ctx.shadowBlur = 10;
     ctx.fillStyle = C.COLORS.cyan;
     ctx.globalAlpha = 0.92;
     ctx.beginPath();
@@ -319,6 +407,7 @@
     ctx.lineTo(8, -2);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#0b0e2a';
     ctx.fillRect(-8, -1, 8, 2);
@@ -327,11 +416,16 @@
     ctx.fillRect(-16, -3, 5, 6);
     ctx.restore();
     if (ship.dockedAt) {
+      // Badge sits to the right of the ship, clear of the scan brackets
+      // and the site label below.
       ctx.save();
       ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'left';
+      var dw = ctx.measureText('DOCKED').width;
+      ctx.fillStyle = 'rgba(7, 8, 24, 0.72)';
+      ctx.fillRect(sx + 30, sy - 3, dw + 10, 16);
       ctx.fillStyle = C.COLORS.cyan;
-      ctx.textAlign = 'center';
-      ctx.fillText('DOCKED', sx, sy - 28);
+      ctx.fillText('DOCKED', sx + 35, sy + 9);
       ctx.restore();
     }
   };

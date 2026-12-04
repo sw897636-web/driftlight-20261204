@@ -63,7 +63,7 @@
     };
     g.start = function () {
       g.status = 'PLAYING';
-      SE.addLog(g.log, g, 'LAUNCH', world.anchor, 'Wisp away. Window 4:00.');
+      SE.addLog(g.log, g, 'LAUNCH', world.anchor, 'Wisp away');
     };
     function inRect(px, py, r) {
       return r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
@@ -146,7 +146,7 @@
           if (g.enterHeld > 0.5) {
             g.status = 'SUCCESS';
             g.endReason = 'early';
-            SE.addLog(g.log, g, 'RETURN', anchor, 'Survey closed early at Anchor.');
+            SE.addLog(g.log, g, 'RETURN', anchor, 'closed early');
             return;
           }
         } else {
@@ -193,11 +193,11 @@
         if (dockedAnchor) {
           g.status = 'SUCCESS';
           g.endReason = 'window';
-          SE.addLog(g.log, g, 'RETURN', anchor, 'Window closed while docked. Survey home.');
+          SE.addLog(g.log, g, 'RETURN', anchor, 'window closed');
         } else {
           g.status = 'FAILURE';
           g.endReason = 'lost';
-          SE.addLog(g.log, g, 'LOST', null, 'Window closed in the wild.');
+          SE.addLog(g.log, g, 'LOST', null, 'window closed');
         }
         return;
       }
@@ -207,7 +207,7 @@
         if (g.adriftTimer >= SE.C.ADRIFT_SECONDS) {
           g.status = 'FAILURE';
           g.endReason = 'adrift';
-          SE.addLog(g.log, g, 'ADRIFT', null, 'Reserve empty, drift spent, no dock in reach.');
+          SE.addLog(g.log, g, 'ADRIFT', null, 'fuel empty');
           return;
         }
       } else {
@@ -221,7 +221,7 @@
       ctx.clearRect(0, 0, C.CANVAS_W, C.CANVAS_H);
       SE.drawStarfield(ctx, g.cam, g.now);
       for (var i = 0; i < g.world.sites.length; i++) {
-        SE.drawSite(ctx, g.world.sites[i], g.cam, g.now);
+        SE.drawSite(ctx, g.world.sites[i], g.cam, g.now, g.ship);
       }
       SE.drawScanRing(ctx, g.ship, g.cam);
       SE.drawWaypoint(ctx, g, g.cam);
@@ -239,7 +239,7 @@
         SE.drawEnd(ctx, g);
         return;
       }
-      SE.renderLog(ctx, g.log, C.CANVAS_W - 268, 56, 252, 210);
+      SE.renderLog(ctx, g.log, C.CANVAS_W - 316, 56, 300, 210);
       SE.drawHint(ctx, g);
       SE.drawPopup(ctx, g);
       if (g.status === 'PAUSED') SE.drawPause(ctx, g);

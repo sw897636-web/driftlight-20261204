@@ -97,7 +97,12 @@
       ctx.fillStyle = C.COLORS.slate;
       ctx.fillText(stamp, 250, y);
       ctx.fillStyle = e.action === 'CLUE' ? C.COLORS.violet : C.COLORS.ivory;
-      ctx.fillText(e.action + ' ' + e.name + ' — ' + e.detail, 300, y);
+      var eline = e.action + ' ' + e.name + ' — ' + e.detail;
+      if (ctx.measureText(eline).width > 620) {
+        while (eline.length > 4 && ctx.measureText(eline + '…').width > 620) eline = eline.slice(0, -1);
+        eline += '…';
+      }
+      ctx.fillText(eline, 300, y);
       y += 19;
       shown++;
     }

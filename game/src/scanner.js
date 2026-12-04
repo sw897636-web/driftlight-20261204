@@ -20,7 +20,7 @@
     site.vis = 'scanned';
     g.surveyed++;
     var t = SE.SITE_TYPES[site.type];
-    var detail = 'yield ~' + site.yield + 't · ' + SE.dangerWord(site.danger);
+    var detail = '~' + site.yield + 't · ' + SE.dangerWord(site.danger);
     SE.addLog(g.log, g, 'SCAN', site, detail);
     g.popup = {
       kind: 'scan', site: site, text: detail,
@@ -44,15 +44,19 @@
       var before = g.ship.fuel;
       g.ship.fuel = Math.min(C.FUEL_MAX, g.ship.fuel + C.CACHE_FUEL);
       gained = Math.round((g.ship.fuel - before) * 10) / 10;
-      detail = 'Cold Cache · fuel +' + gained;
+      detail = 'fuel +' + gained;
     } else {
       gained = site.yield;
       g.cargo += gained;
-      detail = '+' + gained + 't cargo' + (hazard > 0 ? ' · hazard +' + hazard + 's' : '');
+      detail = '+' + gained + 't cargo' + (hazard > 0 ? ' · +' + hazard + 's' : '');
     }
-    SE.addLog(g.log, g, 'LAND', site, detail);
+    // The log line is narrower than the popup: keep the hazard suffix in
+    // the popup but drop it from the log so the line fits whole.
+    var logDetail = detail;
+    if (!SE.SITE_TYPES[site.type].cache && hazard > 0) logDetail = '+' + gained + 't cargo';
+    SE.addLog(g.log, g, 'LAND', site, logDetail);
     g.popup = {
-      kind: 'collect', site: site, text: detail,
+      kind: 'collect', site: site, text: detail, clue: null,
       until: g.now + C.POPUP_SECONDS
     };
     g.ping = { x: site.x, y: site.y, t: 0 };
@@ -60,8 +64,8 @@
     if (site.clueTargetId) {
       unlocked = SE.unlockById(g.world, site.clueTargetId, g.now);
       if (unlocked) {
-        SE.addLog(g.log, g, 'CLUE', unlocked, 'New site charted: ' + unlocked.name);
-        g.popup.text = detail + ' — CLUE: ' + unlocked.name + ' charted';
+        SE.addLog(g.log, g, 'CLUE', unlocked, 'revealed');
+        g.popup.clue = unlocked.name;
       }
     }
     return { ok: true, site: site, detail: detail, unlocked: unlocked };

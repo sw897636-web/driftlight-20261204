@@ -65,11 +65,13 @@
     ctx.fillStyle = C.COLORS.ivory;
     ctx.font = 'bold 22px ui-monospace, Consolas, monospace';
     ctx.fillText(g.surveyed + '/' + (g.world.sites.length - 1), sx, 31);
-    // Objective reminder, right side.
+    // Objective reminder, right side — bright enough to read at a glance.
     ctx.textAlign = 'right';
-    ctx.fillStyle = C.COLORS.slate;
-    ctx.font = '11px ui-monospace, Consolas, monospace';
+    ctx.font = 'bold 12px ui-monospace, Consolas, monospace';
+    ctx.fillStyle = C.COLORS.ivory;
     ctx.fillText('Return to Anchor before 0:00', W - 16, 18);
+    ctx.font = '12px ui-monospace, Consolas, monospace';
+    ctx.fillStyle = C.COLORS.cyan;
     ctx.fillText('W thrust · click site to scan · E land', W - 16, 34);
     ctx.restore();
   };
@@ -82,7 +84,7 @@
     var site = p.site;
     var t = SE.SITE_TYPES[site.type] || { color: C.COLORS.cyan, label: site.type };
     var w = 340;
-    var h = p.kind === 'scan' ? 108 : 92;
+    var h = p.kind === 'scan' ? 108 : (p.clue ? 112 : 92);
     var x = (C.CANVAS_W - w) / 2;
     var y = 64;
     ctx.save();
@@ -122,6 +124,12 @@
       ctx.fillText(site.danger === 0 ? 'Calm approach. Land when docked (E).' : 'Hazard ' + site.danger + ' — landing costs extra time.', x + 14, y + 60);
       ctx.fillStyle = C.COLORS.cyan;
       ctx.fillText('Press E within 40u and under 15 u/s to land.', x + 14, y + 80);
+    } else if (p.clue) {
+      // The clue gets its own line so it is never truncated mid-word.
+      ctx.fillStyle = C.COLORS.violet;
+      ctx.fillText('CLUE → ' + p.clue.toUpperCase() + ' revealed', x + 14, y + 60);
+      ctx.fillStyle = C.COLORS.slate;
+      ctx.fillText('Logged to survey log.', x + 14, y + 82);
     } else {
       ctx.fillStyle = C.COLORS.slate;
       ctx.fillText('Logged to survey log.', x + 14, y + 60);
