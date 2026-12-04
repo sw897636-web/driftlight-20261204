@@ -13,12 +13,29 @@
     FRACTURE: { weight: 0.10, color: '#c792ea', yieldMin: 5, yieldMax: 40, danger: 2, clue: true, cache: false, label: 'Fracture' },
     COLD_CACHE: { weight: 0.15, color: '#4fd6c8', yieldMin: 0, yieldMax: 0, danger: 0, clue: false, cache: true, label: 'Cold Cache' }
   };
-  SE.pickSiteType = function (rng) {
+  // Distance weighting: far sites are worth more, so the map rewards going
+  // further. distFrac is 0 at the nearest ring (250u) and 1 at the farthest
+  // (1150u); each weight blends linearly between its near and far value.
+  // Both ends sum to 1.00 and every type stays reachable at both ends
+  // (nothing drops below 0.10), so near sites are never worthless and far
+  // sites are never guaranteed. PALE_GIANT / FRACTURE rise with distance,
+  // EMBER_ROCK / COLD_CACHE fall, HOLLOW_HULK stays flat.
+  SE.DIST_WEIGHTS = {
+    EMBER_ROCK: [0.40, 0.25],
+    PALE_GIANT: [0.20, 0.30],
+    HOLLOW_HULK: [0.15, 0.15],
+    FRACTURE: [0.10, 0.20],
+    COLD_CACHE: [0.15, 0.10]
+  };
+  SE.pickSiteType = function (rng, distFrac) {
+    var f = (typeof distFrac === 'number' && isFinite(distFrac))
+      ? Math.max(0, Math.min(1, distFrac)) : 0;
     var roll = rng();
     var acc = 0;
     var keys = Object.keys(SE.SITE_TYPES);
     for (var i = 0; i < keys.length; i++) {
-      acc += SE.SITE_TYPES[keys[i]].weight;
+      var w = SE.DIST_WEIGHTS[keys[i]];
+      acc += w[0] + (w[1] - w[0]) * f;
       if (roll < acc) return keys[i];
     }
     return keys[keys.length - 1];

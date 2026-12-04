@@ -51,11 +51,15 @@
         if (Math.hypot(sites[i].x - x, sites[i].y - y) < C.SITE_MIN_SPACING) { ok = false; break; }
       }
       if (!ok) continue;
+      // Distance-weighted type pick: the farther a site sits from the
+      // Anchor, the richer its type mix (see SE.DIST_WEIGHTS in site.js),
+      // so the map rewards going further.
+      var distFrac = (dist - C.SITE_MIN_DIST_ANCHOR) / (C.SITE_MAX_DIST_ANCHOR - C.SITE_MIN_DIST_ANCHOR);
       var tries = 0;
-      var type = SE.pickSiteType(rng);
+      var type = SE.pickSiteType(rng, distFrac);
       // Retry the pick a few times so the cluster is not all rocks.
       while (type === 'EMBER_ROCK' && tries < 2 && rng() < 0.3) {
-        type = SE.pickSiteType(rng);
+        type = SE.pickSiteType(rng, distFrac);
         tries++;
       }
       var site = {
