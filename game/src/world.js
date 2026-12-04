@@ -124,13 +124,23 @@
       else s.vis = 'hidden';
     }
   };
+  // Zoomed camera (CAM_ZOOM): the visible window is smaller than the canvas,
+  // so the frame holds the ship and several sites at once. The focus eases
+  // toward a point slightly ahead of the ship (visual only — no logic
+  // reads the camera, so gameplay is untouched).
   SE.getCamera = function (ship, viewW, viewH) {
     var C = SE.C;
-    var x = ship.x - viewW / 2;
-    var y = ship.y - viewH / 2;
-    x = Math.max(0, Math.min(C.WORLD_W - viewW, x));
-    y = Math.max(0, Math.min(C.WORLD_H - viewH, y));
-    return { x: x, y: y, w: viewW, h: viewH };
+    var w = viewW / C.CAM_ZOOM;
+    var h = viewH / C.CAM_ZOOM;
+    var targetX = ship.x + Math.cos(ship.angle) * 55 - w / 2;
+    var targetY = ship.y + Math.sin(ship.angle) * 55 - h / 2;
+    var prev = SE._camFocus || null;
+    var fx = prev ? prev.x + (targetX - prev.x) * 0.12 : targetX;
+    var fy = prev ? prev.y + (targetY - prev.y) * 0.12 : targetY;
+    SE._camFocus = { x: fx, y: fy };
+    var x = Math.max(0, Math.min(C.WORLD_W - w, fx));
+    var y = Math.max(0, Math.min(C.WORLD_H - h, fy));
+    return { x: x, y: y, w: w, h: h };
   };
   SE.unlockById = function (world, id, now) {
     var s = SE.findSite(world, id);

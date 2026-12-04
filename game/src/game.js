@@ -26,6 +26,8 @@
       ping: null,
       waypoint: null,
       particles: [],
+      ripples: [],
+      lastVis: {},
       adriftTimer: 0,
       ui: {},
       cam: { x: 0, y: 0, w: C.CANVAS_W, h: C.CANVAS_H },
@@ -33,8 +35,9 @@
     };
     input.setToWorld(function (sx, sy) {
       var rect = canvas.getBoundingClientRect();
-      var scaleX = C.CANVAS_W / rect.width;
-      var scaleY = C.CANVAS_H / rect.height;
+      // CSS px -> canvas px -> world units (divide out the camera zoom).
+      var scaleX = C.CANVAS_W / rect.width / C.CAM_ZOOM;
+      var scaleY = C.CANVAS_H / rect.height / C.CAM_ZOOM;
       return {
         x: sx * scaleX + g.cam.x,
         y: sy * scaleY + g.cam.y
@@ -57,9 +60,17 @@
       g.ping = null;
       g.waypoint = null;
       g.particles = [];
+      g.ripples = [];
       g.adriftTimer = 0;
       g.enterHeld = 0;
       g.ui = {};
+      // Seed the visibility baseline so ripples only fire on real
+      // transitions (not on every already-visible site at launch).
+      SE.updateVisibility(world, ship);
+      g.lastVis = {};
+      for (var lv = 0; lv < world.sites.length; lv++) {
+        g.lastVis[world.sites[lv].id] = world.sites[lv].vis;
+      }
     };
     g.start = function () {
       g.status = 'PLAYING';
@@ -104,13 +115,13 @@
     function spawnThrustParticles() {
       if (!g.ship.thrusting) return;
       var back = g.ship.angle + Math.PI;
-      for (var i = 0; i < 2; i++) {
+      for (var i = 0; i < 3; i++) {
         g.particles.push({
           x: g.ship.x + Math.cos(back) * 16 + (Math.random() - 0.5) * 6,
           y: g.ship.y + Math.sin(back) * 16 + (Math.random() - 0.5) * 6,
           vx: Math.cos(back) * 40 + (Math.random() - 0.5) * 20,
           vy: Math.sin(back) * 40 + (Math.random() - 0.5) * 20,
-          age: 0, life: 0.5 + Math.random() * 0.3,
+          age: 0, life: 0.7 + Math.random() * 0.5,
           r: 1.5 + Math.random() * 1.5,
           color: Math.random() < 0.6 ? '#f2a93b' : '#4fd6c8'
         });
@@ -184,7 +195,25 @@
         if (pt.age >= pt.life) g.particles.splice(p, 1);
       }
       if (g.ping) g.ping.t += dt;
+      for (var rp2 = g.ripples.length - 1; rp2 >= 0; rp2--) {
+        g.ripples[rp2].t += dt;
+        if (g.ripples[rp2].t >= 0.9) g.ripples.splice(rp2, 1);
+      }
       SE.updateVisibility(g.world, g.ship);
+      // Scan ripple: when a site newly enters scan range, a fan-shaped
+      // ripple sweeps from the ship toward it (visual only, 3s per site).
+      for (var v = 0; v < g.world.sites.length; v++) {
+        var vs = g.world.sites[v];
+        var prevVis = g.lastVis[vs.id];
+        if (vs.vis === 'visible' && prevVis !== 'visible' && prevVis !== 'scanned' && prevVis !== 'collected' && !vs.clueLocked) {
+          var throttled = false;
+          for (var rp = 0; rp < g.ripples.length; rp++) {
+            if (g.ripples[rp].siteId === vs.id && g.now - g.ripples[rp].at < 3) { throttled = true; break; }
+          }
+          if (!throttled) g.ripples.push({ x: vs.x, y: vs.y, t: 0, at: g.now, siteId: vs.id });
+        }
+        g.lastVis[vs.id] = vs.vis;
+      }
       g.waypoint = input.waypoint();
       // Mission clock.
       g.timeLeft -= dt;
@@ -219,15 +248,28 @@
       var C = SE.C;
       g.cam = SE.getCamera(g.ship, C.CANVAS_W, C.CANVAS_H);
       ctx.clearRect(0, 0, C.CANVAS_W, C.CANVAS_H);
-      SE.drawStarfield(ctx, g.cam, g.now);
+      // Backdrop in screen space, then the world layer under the zoom.
+      SE.drawSky(ctx, g.now);
+      ctx.save();
+      ctx.scale(C.CAM_ZOOM, C.CAM_ZOOM);
+      SE.drawStars(ctx, g.cam, g.now);
       for (var i = 0; i < g.world.sites.length; i++) {
-        SE.drawSite(ctx, g.world.sites[i], g.cam, g.now, g.ship);
+        SE.drawSite(ctx, g.world.sites[i], g.cam, g.now, g.ship,
+          g.popup && g.now <= g.popup.until ? g.popup : null);
+      }
+      // Labels in a second pass so no site body ever covers another
+      // site's label.
+      for (var j = 0; j < g.world.sites.length; j++) {
+        SE.drawSiteLabel(ctx, g.world.sites[j], g.cam, g.now, g.ship,
+          g.popup && g.now <= g.popup.until ? g.popup : null);
       }
       SE.drawScanRing(ctx, g.ship, g.cam);
       SE.drawWaypoint(ctx, g, g.cam);
       SE.drawPing(ctx, g, g.cam);
+      SE.drawRipples(ctx, g, g.cam);
       SE.drawParticles(ctx, g, g.cam);
       SE.drawShip(ctx, g.ship, g.cam, g.now);
+      ctx.restore();
       if (g.status === 'TITLE') {
         SE.drawTitle(ctx, g);
         return;
@@ -239,7 +281,8 @@
         SE.drawEnd(ctx, g);
         return;
       }
-      SE.renderLog(ctx, g.log, C.CANVAS_W - 316, 56, 300, 210);
+      SE.renderLog(ctx, g.log, C.CANVAS_W - 316, 62, 300, 210);
+      SE.drawMinimap(ctx, g);
       SE.drawHint(ctx, g);
       SE.drawPopup(ctx, g);
       if (g.status === 'PAUSED') SE.drawPause(ctx, g);
@@ -251,7 +294,7 @@
         var s = g.world.sites[i];
         sites.push({
           id: s.id, type: s.type, name: s.name,
-          x: s.x, y: s.y, sx: s.x - g.cam.x, sy: s.y - g.cam.y,
+          x: s.x, y: s.y, sx: (s.x - g.cam.x) * C.CAM_ZOOM, sy: (s.y - g.cam.y) * C.CAM_ZOOM,
           vis: s.vis, clueLocked: s.clueLocked, clueTargetId: s.clueTargetId,
           yield: s.yield, danger: s.danger
         });

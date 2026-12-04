@@ -9,70 +9,171 @@
     return mm + ':' + (ss < 10 ? '0' : '') + ss;
   }
   // Top bar: big high-contrast figures, readable when the shot is shrunk.
+  // 58px tall; labels 14px bold, numbers 26px bold; every readout carries
+  // an icon and a progress bar (fuel, window, cargo vs total yield, charted).
   SE.drawTopBar = function (ctx, g) {
     var C = SE.C;
     var W = C.CANVAS_W;
     ctx.save();
     ctx.fillStyle = 'rgba(7, 8, 24, 0.88)';
-    ctx.fillRect(0, 0, W, 46);
+    ctx.fillRect(0, 0, W, 58);
     ctx.strokeStyle = C.COLORS.cyan;
     ctx.globalAlpha = 0.5;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, 46.5);
-    ctx.lineTo(W, 46.5);
+    ctx.moveTo(0, 58.5);
+    ctx.lineTo(W, 58.5);
     ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'middle';
-    // Fuel.
-    var fx = 16;
-    ctx.fillStyle = C.COLORS.slate;
-    ctx.font = 'bold 10px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('FUEL', fx, 14);
-    var barX = fx;
+    function miniBar(x, y, w, frac, color) {
+      ctx.fillStyle = '#131a3a';
+      ctx.fillRect(x, y, w, 6);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, frac))), 6);
+    }
+    // Icons are tiny canvas shapes (no emoji — monospace fonts lack them).
+    function iconFuel(x, y) {
+      var pct = Math.max(0, g.ship.fuel / C.FUEL_MAX);
+      ctx.strokeStyle = C.COLORS.cyan;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y - 6, 10, 12);
+      ctx.fillStyle = pct < 0.25 ? C.COLORS.amber : C.COLORS.cyan;
+      ctx.fillRect(x + 2, y + 6 - 8 * pct, 6, 8 * pct);
+    }
+    function iconClock(x, y) {
+      ctx.strokeStyle = C.COLORS.ivory;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x + 5, y, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y); ctx.lineTo(x + 5, y - 4);
+      ctx.moveTo(x + 5, y); ctx.lineTo(x + 8, y + 2);
+      ctx.stroke();
+    }
+    function iconCargo(x, y) {
+      ctx.fillStyle = C.COLORS.gold;
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y - 6);
+      ctx.lineTo(x + 11, y);
+      ctx.lineTo(x + 5, y + 6);
+      ctx.lineTo(x - 1, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    function iconChart(x, y) {
+      ctx.strokeStyle = C.COLORS.cyan;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y - 6, 12, 12);
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y - 6); ctx.lineTo(x + 6, y + 6);
+      ctx.moveTo(x, y); ctx.lineTo(x + 12, y);
+      ctx.stroke();
+    }
+    // Fuel.
+    iconFuel(16, 14);
+    ctx.fillStyle = C.COLORS.slate;
+    ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+    ctx.fillText('FUEL', 32, 14);
+    var barX = 16;
     var barY = 24;
     var barW = 150;
     ctx.fillStyle = '#131a3a';
-    ctx.fillRect(barX, barY, barW, 12);
+    ctx.fillRect(barX, barY, barW, 14);
     var pct = Math.max(0, g.ship.fuel / C.FUEL_MAX);
     ctx.fillStyle = pct < 0.25 ? C.COLORS.amber : C.COLORS.cyan;
-    ctx.fillRect(barX, barY, Math.round(barW * pct), 12);
+    ctx.fillRect(barX, barY, Math.round(barW * pct), 14);
     ctx.fillStyle = C.COLORS.ivory;
-    ctx.font = 'bold 20px ui-monospace, Consolas, monospace';
-    ctx.fillText(String(Math.floor(g.ship.fuel)), barX + barW + 10, 30);
+    ctx.font = 'bold 26px ui-monospace, Consolas, monospace';
+    ctx.fillText(String(Math.floor(g.ship.fuel)), barX + barW + 10, 32);
     // Clock.
-    var cx = 268;
+    iconClock(268, 14);
     ctx.fillStyle = C.COLORS.slate;
-    ctx.font = 'bold 10px ui-monospace, Consolas, monospace';
-    ctx.fillText('WINDOW', cx, 14);
+    ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+    ctx.fillText('WINDOW', 284, 14);
     ctx.fillStyle = g.timeLeft < 30 ? C.COLORS.amber : C.COLORS.ivory;
-    ctx.font = 'bold 22px ui-monospace, Consolas, monospace';
-    ctx.fillText(fmtClock(g.timeLeft), cx, 31);
-    // Cargo.
-    var gx = 400;
+    ctx.font = 'bold 26px ui-monospace, Consolas, monospace';
+    ctx.fillText(fmtClock(g.timeLeft), 268, 33);
+    miniBar(268, 50, 110, g.timeLeft / C.MISSION_TIME, g.timeLeft < 30 ? C.COLORS.amber : C.COLORS.cyan);
+    // Cargo (bar is cargo vs total recoverable yield across all sites).
+    var totalYield = 0;
+    for (var i = 0; i < g.world.sites.length; i++) totalYield += g.world.sites[i].yield || 0;
+    iconCargo(400, 14);
     ctx.fillStyle = C.COLORS.slate;
-    ctx.font = 'bold 10px ui-monospace, Consolas, monospace';
-    ctx.fillText('CARGO', gx, 14);
+    ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+    ctx.fillText('CARGO', 416, 14);
     ctx.fillStyle = C.COLORS.gold;
-    ctx.font = 'bold 22px ui-monospace, Consolas, monospace';
-    ctx.fillText(g.cargo + 't', gx, 31);
+    ctx.font = 'bold 26px ui-monospace, Consolas, monospace';
+    ctx.fillText(g.cargo + 't', 400, 33);
+    miniBar(400, 50, 110, totalYield > 0 ? g.cargo / totalYield : 0, C.COLORS.gold);
     // Surveyed.
-    var sx = 510;
+    iconChart(540, 14);
     ctx.fillStyle = C.COLORS.slate;
-    ctx.font = 'bold 10px ui-monospace, Consolas, monospace';
-    ctx.fillText('CHARTED', sx, 14);
+    ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+    ctx.fillText('CHARTED', 556, 14);
     ctx.fillStyle = C.COLORS.ivory;
-    ctx.font = 'bold 22px ui-monospace, Consolas, monospace';
-    ctx.fillText(g.surveyed + '/' + (g.world.sites.length - 1), sx, 31);
+    ctx.font = 'bold 26px ui-monospace, Consolas, monospace';
+    ctx.fillText(g.surveyed + '/' + (g.world.sites.length - 1), 540, 33);
+    miniBar(540, 50, 110, g.surveyed / (g.world.sites.length - 1), C.COLORS.cyan);
     // Objective reminder, right side — bright enough to read at a glance.
     ctx.textAlign = 'right';
-    ctx.font = 'bold 12px ui-monospace, Consolas, monospace';
+    ctx.font = 'bold 13px ui-monospace, Consolas, monospace';
     ctx.fillStyle = C.COLORS.ivory;
-    ctx.fillText('Return to Anchor before 0:00', W - 16, 18);
-    ctx.font = '12px ui-monospace, Consolas, monospace';
+    ctx.fillText('Return to Anchor before 0:00', W - 16, 20);
+    ctx.font = '13px ui-monospace, Consolas, monospace';
     ctx.fillStyle = C.COLORS.cyan;
-    ctx.fillText('W thrust · click site to scan · E land', W - 16, 34);
+    ctx.fillText('W thrust · click site to scan · E land', W - 16, 38);
+    ctx.restore();
+  };
+  // Circular star-chart minimap (bottom-right): all sites as dots.
+  // Explored sites are bright in their type colour; unexplored are grey '?'.
+  SE.drawMinimap = function (ctx, g) {
+    var C = SE.C;
+    var cx = C.CANVAS_W - 76;
+    var cy = C.CANVAS_H - 84;
+    var R = 64;
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 8, 24, 0.82)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = C.COLORS.cyan;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // Anchor at the centre.
+    ctx.fillStyle = C.COLORS.cyan;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    var scale = (R - 10) / (C.WORLD_W / 2);
+    for (var i = 0; i < g.world.sites.length; i++) {
+      var s = g.world.sites[i];
+      if (s.type === 'HOME') continue;
+      var px = cx + (s.x - g.world.anchor.x) * scale;
+      var py = cy + (s.y - g.world.anchor.y) * scale;
+      var t = SE.SITE_TYPES[s.type] || { color: '#8a93a8' };
+      if (s.vis === 'scanned' || s.vis === 'collected') {
+        ctx.fillStyle = t.color;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = C.COLORS.slate;
+        ctx.font = 'bold 8px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('?', px, py);
+      }
+    }
+    // Ship marker.
+    ctx.fillStyle = C.COLORS.ivory;
+    ctx.beginPath();
+    ctx.arc(cx + (g.ship.x - g.world.anchor.x) * scale, cy + (g.ship.y - g.world.anchor.y) * scale, 2.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   };
   // Sliding popup panel for scan / collect results. Returns nothing.
@@ -86,7 +187,7 @@
     var w = 340;
     var h = p.kind === 'scan' ? 108 : (p.clue ? 112 : 92);
     var x = (C.CANVAS_W - w) / 2;
-    var y = 64;
+    var y = 70;
     ctx.save();
     ctx.fillStyle = 'rgba(7, 8, 24, 0.92)';
     ctx.fillRect(x, y, w, h);
@@ -106,10 +207,10 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = t.color;
-    ctx.font = 'bold 15px ui-monospace, Consolas, monospace';
+    ctx.font = 'bold 17px ui-monospace, Consolas, monospace';
     ctx.fillText((p.kind === 'scan' ? 'SCAN · ' : 'COLLECTED · ') + site.name.toUpperCase(), x + 14, y + 12);
     ctx.fillStyle = C.COLORS.ivory;
-    ctx.font = '12px ui-monospace, Consolas, monospace';
+    ctx.font = '13px ui-monospace, Consolas, monospace';
     var line2 = p.kind === 'scan'
       ? t.label + '  ·  yield ~' + site.yield + 't  ·  ' + SE.dangerWord(site.danger)
       : p.text;
@@ -145,7 +246,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = C.COLORS.amber;
-    ctx.fillText(g.hint.text, C.CANVAS_W / 2, 54);
+    ctx.fillText(g.hint.text, C.CANVAS_W / 2, 66);
     ctx.restore();
   };
 })();

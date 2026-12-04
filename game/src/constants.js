@@ -5,6 +5,7 @@
   SE.C = {
     CANVAS_W: 960,
     CANVAS_H: 600,
+    CAM_ZOOM: 1.8, // camera zoom, visual only: gameplay radii stay in world units
     WORLD_W: 2400,
     WORLD_H: 1500,
     FUEL_MAX: 100,

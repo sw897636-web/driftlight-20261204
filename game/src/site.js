@@ -7,11 +7,22 @@
   // clue: landing here always reveals one hidden locked site.
   // cache: one-time wild refuel, no cargo.
   SE.SITE_TYPES = {
-    EMBER_ROCK: { weight: 0.40, color: '#8a93a8', yieldMin: 8, yieldMax: 14, danger: 0, clue: false, cache: false, label: 'Ember Rock' },
+    EMBER_ROCK: { weight: 0.40, color: '#6f93a8', yieldMin: 8, yieldMax: 14, danger: 0, clue: false, cache: false, label: 'Ember Rock' },
     PALE_GIANT: { weight: 0.20, color: '#e8c27a', yieldMin: 18, yieldMax: 28, danger: 1, clue: false, cache: false, label: 'Pale Giant' },
-    HOLLOW_HULK: { weight: 0.15, color: '#f2a93b', yieldMin: 10, yieldMax: 15, danger: 1, clue: true, cache: false, label: 'Hollow Hulk' },
+    HOLLOW_HULK: { weight: 0.15, color: '#c65a3c', yieldMin: 10, yieldMax: 15, danger: 1, clue: true, cache: false, label: 'Hollow Hulk' },
     FRACTURE: { weight: 0.10, color: '#c792ea', yieldMin: 5, yieldMax: 40, danger: 2, clue: true, cache: false, label: 'Fracture' },
     COLD_CACHE: { weight: 0.15, color: '#4fd6c8', yieldMin: 0, yieldMax: 0, danger: 0, clue: false, cache: true, label: 'Cold Cache' }
+  };
+  // Draw radius multiplier per type (VISUAL ONLY — logical radius stays
+  // SITE_RADIUS=20 and all gameplay radii are untouched). Planets read
+  // 3-5x bigger on screen; the Anchor is a station, so it stays smaller.
+  SE.DRAW_SCALE = {
+    HOME: 2.2,
+    PALE_GIANT: 3.5,
+    EMBER_ROCK: 3,
+    HOLLOW_HULK: 3,
+    FRACTURE: 3,
+    COLD_CACHE: 3
   };
   // Distance weighting: far sites are worth more, so the map rewards going
   // further. distFrac is 0 at the nearest ring (250u) and 1 at the farthest
@@ -65,7 +76,12 @@
         { dx: (rnd(10) - 0.5) * 0.9, dy: (rnd(11) - 0.5) * 0.9, r: 0.06 + rnd(12) * 0.08 }
       ],
       ringTilt: (rnd(13) - 0.5) * 0.5,
-      spikes: 5 + Math.floor(rnd(14) * 3)
+      spikes: 5 + Math.floor(rnd(14) * 3),
+      // Some planets carry a moon or an extra ring (deterministic per site).
+      moon: rnd(16) < 0.5,
+      moonAngle: rnd(17) * Math.PI * 2,
+      moonDist: 1.9 + rnd(18) * 0.5,
+      ringed: rnd(19) < 0.35
     };
   };
 })();
