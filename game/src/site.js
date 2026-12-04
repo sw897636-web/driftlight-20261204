@@ -1,0 +1,54 @@
+// Driftlight — site type table: yields, danger, clue rules, draw data.
+(function () {
+  'use strict';
+  window.SE = window.SE || {};
+  // weight: share of the random pick. yieldMin/yieldMax: cargo on landing.
+  // danger: 0 safe, 1 caution, 2 hazardous (landing costs extra time).
+  // clue: landing here always reveals one hidden locked site.
+  // cache: one-time wild refuel, no cargo.
+  SE.SITE_TYPES = {
+    EMBER_ROCK: { weight: 0.40, color: '#8a93a8', yieldMin: 8, yieldMax: 14, danger: 0, clue: false, cache: false, label: 'Ember Rock' },
+    PALE_GIANT: { weight: 0.20, color: '#e8c27a', yieldMin: 18, yieldMax: 28, danger: 1, clue: false, cache: false, label: 'Pale Giant' },
+    HOLLOW_HULK: { weight: 0.15, color: '#f2a93b', yieldMin: 10, yieldMax: 15, danger: 1, clue: true, cache: false, label: 'Hollow Hulk' },
+    FRACTURE: { weight: 0.10, color: '#c792ea', yieldMin: 5, yieldMax: 40, danger: 2, clue: true, cache: false, label: 'Fracture' },
+    COLD_CACHE: { weight: 0.15, color: '#4fd6c8', yieldMin: 0, yieldMax: 0, danger: 0, clue: false, cache: true, label: 'Cold Cache' }
+  };
+  SE.pickSiteType = function (rng) {
+    var roll = rng();
+    var acc = 0;
+    var keys = Object.keys(SE.SITE_TYPES);
+    for (var i = 0; i < keys.length; i++) {
+      acc += SE.SITE_TYPES[keys[i]].weight;
+      if (roll < acc) return keys[i];
+    }
+    return keys[keys.length - 1];
+  };
+  SE.rollYield = function (type, rng) {
+    var t = SE.SITE_TYPES[type];
+    if (t.cache) return 0;
+    return t.yieldMin + Math.floor(rng() * (t.yieldMax - t.yieldMin + 1));
+  };
+  SE.dangerWord = function (danger) {
+    if (danger === 0) return 'CALM';
+    if (danger === 1) return 'CAUTION';
+    return 'HAZARD';
+  };
+  // Deterministic per-site decoration seeds so a site always looks the same.
+  SE.siteDecor = function (site) {
+    var s = site.seed;
+    var rnd = function (n) {
+      var x = Math.sin(s * 127.1 + n * 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    return {
+      bands: [rnd(1) * 0.5 - 0.25, rnd(2) * 0.5 - 0.1, rnd(3) * 0.5 + 0.1],
+      craters: [
+        { dx: (rnd(4) - 0.5) * 0.9, dy: (rnd(5) - 0.5) * 0.9, r: 0.12 + rnd(6) * 0.12 },
+        { dx: (rnd(7) - 0.5) * 0.9, dy: (rnd(8) - 0.5) * 0.9, r: 0.08 + rnd(9) * 0.1 },
+        { dx: (rnd(10) - 0.5) * 0.9, dy: (rnd(11) - 0.5) * 0.9, r: 0.06 + rnd(12) * 0.08 }
+      ],
+      ringTilt: (rnd(13) - 0.5) * 0.5,
+      spikes: 5 + Math.floor(rnd(14) * 3)
+    };
+  };
+})();
