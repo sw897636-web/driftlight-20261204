@@ -5,7 +5,9 @@
   SE.C = {
     CANVAS_W: 960,
     CANVAS_H: 600,
-    CAM_ZOOM: 1.8, // camera zoom, visual only: gameplay radii stay in world units
+    CAM_ZOOM: 1.17, // camera zoom, visual only: gameplay radii stay in world units
+    // v3r2: pulled back ~35% from 1.8 so a frame holds a big planet + 2
+    // secondary sites + the ship, and the ship reads small vs the giant.
     WORLD_W: 2400,
     WORLD_H: 1500,
     FUEL_MAX: 100,
@@ -36,6 +38,18 @@
     CACHE_FUEL: 30,
     POPUP_SECONDS: 3.2,
     LOG_PANEL_MAX: 8,
+    // Survey-log panel geometry (screen px, canvas 960x600): 360 wide is
+    // 37.5% of the frame (>=28%); right edge sits 16px inside the frame.
+    // Moved down to y=190 so it never collides with the centred popup
+    // (popup ends at y=184). Shared with game.js, hud.js, renderer.js.
+    LOG_X: 584,
+    LOG_Y: 190,
+    LOG_W: 360,
+    LOG_H: 210,
+    // Minimap geometry (screen px): R=72 circle, bottom-right.
+    MM_CX: 876,
+    MM_CY: 508,
+    MM_R: 72,
     COLORS: {
       bg: '#0b0e2a',
       bgDeep: '#070818',
@@ -46,7 +60,8 @@
       gold: '#e8c27a',
       ivory: '#f2ead8',
       slate: '#5a6a86',
-      red: '#e05d5d'
+      red: '#e05d5d',
+      green: '#6fd67a'
     }
   };
 })();

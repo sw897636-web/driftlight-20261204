@@ -124,16 +124,18 @@
     ctx.fillText('Return to Anchor before 0:00', W - 16, 20);
     ctx.font = '13px ui-monospace, Consolas, monospace';
     ctx.fillStyle = C.COLORS.cyan;
-    ctx.fillText('W thrust · click site to scan · E land', W - 16, 38);
+    ctx.fillText('W thrust · click to scan · E land', W - 16, 38);
     ctx.restore();
   };
   // Circular star-chart minimap (bottom-right): all sites as dots.
   // Explored sites are bright in their type colour; unexplored are grey '?'.
+  // Geometry lives in SE.C (MM_CX/MM_CY/MM_R) — shared with the label
+  // avoidance rect in renderer.js.
   SE.drawMinimap = function (ctx, g) {
     var C = SE.C;
-    var cx = C.CANVAS_W - 76;
-    var cy = C.CANVAS_H - 84;
-    var R = 64;
+    var cx = C.MM_CX;
+    var cy = C.MM_CY;
+    var R = C.MM_R;
     ctx.save();
     ctx.fillStyle = 'rgba(7, 8, 24, 0.82)';
     ctx.beginPath();
@@ -159,11 +161,11 @@
       if (s.vis === 'scanned' || s.vis === 'collected') {
         ctx.fillStyle = t.color;
         ctx.beginPath();
-        ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.fillStyle = C.COLORS.slate;
-        ctx.font = 'bold 8px ui-monospace, Consolas, monospace';
+        ctx.font = 'bold 9px ui-monospace, Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('?', px, py);
@@ -172,11 +174,15 @@
     // Ship marker.
     ctx.fillStyle = C.COLORS.ivory;
     ctx.beginPath();
-    ctx.arc(cx + (g.ship.x - g.world.anchor.x) * scale, cy + (g.ship.y - g.world.anchor.y) * scale, 2.5, 0, Math.PI * 2);
+    ctx.arc(cx + (g.ship.x - g.world.anchor.x) * scale, cy + (g.ship.y - g.world.anchor.y) * scale, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   };
   // Sliding popup panel for scan / collect results. Returns nothing.
+  // v3r2: 400 wide (the 340 box clipped the "Press E" line), near-opaque
+  // background, 19px glowing title, 14px body, and the danger word in
+  // colour — HAZARD red, CAUTION amber, CALM green. Geometry (w, h per
+  // kind) is shared with the label avoidance in renderer.js.
   SE.drawPopup = function (ctx, g) {
     var C = SE.C;
     if (!g.popup) return;
@@ -184,12 +190,12 @@
     var p = g.popup;
     var site = p.site;
     var t = SE.SITE_TYPES[site.type] || { color: C.COLORS.cyan, label: site.type };
-    var w = 340;
-    var h = p.kind === 'scan' ? 108 : (p.clue ? 112 : 92);
+    var w = 400;
+    var h = p.kind === 'scan' ? 110 : (p.clue ? 114 : 92);
     var x = (C.CANVAS_W - w) / 2;
     var y = 70;
     ctx.save();
-    ctx.fillStyle = 'rgba(7, 8, 24, 0.92)';
+    ctx.fillStyle = 'rgba(7, 8, 24, 0.97)';
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = t.color;
     ctx.lineWidth = 1.5;
@@ -206,34 +212,47 @@
     ctx.stroke();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
+    // Bigger, brighter title: 19px bold with a glow in the type colour.
+    ctx.save();
+    ctx.shadowColor = t.color;
+    ctx.shadowBlur = 8;
     ctx.fillStyle = t.color;
-    ctx.font = 'bold 17px ui-monospace, Consolas, monospace';
-    ctx.fillText((p.kind === 'scan' ? 'SCAN · ' : 'COLLECTED · ') + site.name.toUpperCase(), x + 14, y + 12);
-    ctx.fillStyle = C.COLORS.ivory;
-    ctx.font = '13px ui-monospace, Consolas, monospace';
-    var line2 = p.kind === 'scan'
-      ? t.label + '  ·  yield ~' + site.yield + 't  ·  ' + SE.dangerWord(site.danger)
-      : p.text;
-    // Truncate to the panel width so long clue lines never spill past the edge.
-    if (ctx.measureText(line2).width > w - 28) {
-      while (line2.length > 4 && ctx.measureText(line2 + '…').width > w - 28) line2 = line2.slice(0, -1);
-      line2 += '…';
-    }
-    ctx.fillText(line2, x + 14, y + 38);
+    ctx.font = 'bold 19px ui-monospace, Consolas, monospace';
+    ctx.fillText((p.kind === 'scan' ? 'SCAN · ' : 'COLLECTED · ') + site.name.toUpperCase(), x + 14, y + 10);
+    ctx.restore();
+    ctx.font = '14px ui-monospace, Consolas, monospace';
     if (p.kind === 'scan') {
-      ctx.fillStyle = C.COLORS.slate;
-      ctx.fillText(site.danger === 0 ? 'Calm approach. Land when docked (E).' : 'Hazard ' + site.danger + ' — landing costs extra time.', x + 14, y + 60);
+      // Danger word in colour: CALM green, CAUTION amber, HAZARD red.
+      var dw = SE.dangerWord(site.danger);
+      var dwColor = site.danger === 0 ? C.COLORS.green : (site.danger === 1 ? C.COLORS.amber : C.COLORS.red);
+      var pre = t.label + '  ·  yield ~' + site.yield + 't  ·  ';
+      ctx.fillStyle = C.COLORS.ivory;
+      ctx.fillText(pre, x + 14, y + 40);
+      ctx.fillStyle = dwColor;
+      ctx.fillText(dw, x + 14 + ctx.measureText(pre).width, y + 40);
+      ctx.fillStyle = dwColor;
+      ctx.fillText(site.danger === 0 ? 'Calm approach. Land when docked (E).' : 'Hazard ' + site.danger + ' — landing costs extra time.', x + 14, y + 63);
       ctx.fillStyle = C.COLORS.cyan;
-      ctx.fillText('Press E within 40u and under 15 u/s to land.', x + 14, y + 80);
-    } else if (p.clue) {
-      // The clue gets its own line so it is never truncated mid-word.
-      ctx.fillStyle = C.COLORS.violet;
-      ctx.fillText('CLUE → ' + p.clue.toUpperCase() + ' revealed', x + 14, y + 60);
-      ctx.fillStyle = C.COLORS.slate;
-      ctx.fillText('Logged to survey log.', x + 14, y + 82);
+      ctx.fillText('Press E within 40u and under 15 u/s to land.', x + 14, y + 84);
     } else {
-      ctx.fillStyle = C.COLORS.slate;
-      ctx.fillText('Logged to survey log.', x + 14, y + 60);
+      var line2 = p.text;
+      // Truncate to the panel width so long clue lines never spill past the edge.
+      if (ctx.measureText(line2).width > w - 28) {
+        while (line2.length > 4 && ctx.measureText(line2 + '…').width > w - 28) line2 = line2.slice(0, -1);
+        line2 += '…';
+      }
+      ctx.fillStyle = C.COLORS.ivory;
+      ctx.fillText(line2, x + 14, y + 40);
+      if (p.clue) {
+        // The clue gets its own line so it is never truncated mid-word.
+        ctx.fillStyle = C.COLORS.violet;
+        ctx.fillText('CLUE → ' + p.clue.toUpperCase() + ' revealed', x + 14, y + 63);
+        ctx.fillStyle = C.COLORS.slate;
+        ctx.fillText('Logged to survey log.', x + 14, y + 84);
+      } else {
+        ctx.fillStyle = C.COLORS.slate;
+        ctx.fillText('Logged to survey log.', x + 14, y + 63);
+      }
     }
     ctx.restore();
   };

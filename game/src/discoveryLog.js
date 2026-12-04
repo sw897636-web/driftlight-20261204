@@ -26,7 +26,7 @@
   SE.renderLog = function (ctx, log, x, y, w, h) {
     var C = SE.C;
     var entries = log.entries.slice(-C.LOG_PANEL_MAX);
-    var lineH = 18;
+    var lineH = 20;
     var needH = 28 + Math.max(entries.length, 1) * lineH + 8;
     var hh = Math.min(h, needH);
     ctx.save();
@@ -38,11 +38,11 @@
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, hh - 1);
     ctx.globalAlpha = 1;
     ctx.fillStyle = C.COLORS.cyan;
-    ctx.font = 'bold 12px ui-monospace, Consolas, monospace';
+    ctx.font = 'bold 13px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText('SURVEY LOG', x + 10, y + 8);
-    ctx.font = '12px ui-monospace, Consolas, monospace';
+    ctx.font = '13px ui-monospace, Consolas, monospace';
     var startY = y + 28;
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];

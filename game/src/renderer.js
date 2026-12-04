@@ -164,6 +164,29 @@
     ctx.fillStyle = g;
     ctx.fillRect(-r * 2.4, -r * 2.4, r * 4.8, r * 4.8);
   }
+  // Edge arrow (v3r2): marks a site whose body is cut by the frame edge.
+  // Drawn at the clamped edge position, pointing toward the true site.
+  // Recorded in SE._edgeArrows for capture-script checks.
+  SE.drawEdgeArrow = function (ctx, sx, sy, cam, color, type) {
+    var ax = Math.max(16, Math.min(cam.w - 16, sx));
+    var ay = Math.max(16, Math.min(cam.h - 16, sy));
+    var ang = Math.atan2(sy - ay, sx - ax);
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(7, 8, 24, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(-8, -8);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    if (SE._edgeArrows) SE._edgeArrows.push({ type: type, x: ax, y: ay });
+  };
   SE.drawSite = function (ctx, site, cam, now, ship, popup) {
     var C = SE.C;
     var sx = site.x - cam.x;
@@ -172,7 +195,18 @@
     // Draw radius is VISUAL ONLY: logical radius stays SITE_RADIUS, so
     // docking, scanning and visibility are untouched.
     var dr = r * (SE.DRAW_SCALE[site.type] || 3);
-    if (sx < -dr - 40 || sx > cam.w + dr + 40 || sy < -dr - 40 || sy > cam.h + dr + 40) return;
+    // Edge rule (v3r2): a site body is either fully in frame or replaced by
+    // an edge arrow — never a half-peeking sliver. Bodies fully outside the
+    // frame are skipped outright.
+    var bodyR = site.vis === 'dim' ? 14 : dr;
+    var fullyIn = sx - bodyR >= 0 && sx + bodyR <= cam.w && sy - bodyR >= 0 && sy + bodyR <= cam.h;
+    var intersects = sx + bodyR > 0 && sx - bodyR < cam.w && sy + bodyR > 0 && sy - bodyR < cam.h;
+    if (!intersects) return;
+    if (!fullyIn) {
+      var at = SE.SITE_TYPES[site.type] || { color: '#8a93a8' };
+      SE.drawEdgeArrow(ctx, sx, sy, cam, site.vis === 'dim' ? C.COLORS.slate : at.color, site.type);
+      return;
+    }
     var t = SE.SITE_TYPES[site.type] || { color: '#8a93a8', label: site.type };
     var decor = SE.siteDecor(site);
     ctx.save();
@@ -260,8 +294,13 @@
       if (decor.moon) {
         var mx = Math.cos(decor.moonAngle) * dr * decor.moonDist;
         var my = Math.sin(decor.moonAngle) * dr * decor.moonDist;
-        disc(ctx, mx, my, Math.max(3, dr * 0.09), '#f2ead8');
-        ring(ctx, mx, my, Math.max(3, dr * 0.09) + 1.5, 'rgba(242, 234, 216, 0.4)', 1);
+        // A moon is a small disc: skip it rather than let a sliver peek
+        // in at the frame edge (same edge rule as site bodies).
+        var mr = Math.max(3, dr * 0.09);
+        if (sx + mx - mr >= 0 && sx + mx + mr <= cam.w && sy + my - mr >= 0 && sy + my + mr <= cam.h) {
+          disc(ctx, mx, my, mr, '#f2ead8');
+          ring(ctx, mx, my, mr + 1.5, 'rgba(242, 234, 216, 0.4)', 1);
+        }
       }
       drawRim(ctx, dr, '#f2ead8');
     } else if (site.type === 'HOLLOW_HULK') {
@@ -409,7 +448,11 @@
     var r = site.radius;
     var dr = r * (SE.DRAW_SCALE[site.type] || 3);
     if (site.vis === 'dim' || site.vis === 'hidden') return;
-    if (sx < -dr - 40 || sx > cam.w + dr + 40 || sy < -dr - 40 || sy > cam.h + dr + 40) return;
+    // Same edge rule as drawSite: no label for a body fully off-frame;
+    // a body cut by the edge gets its label pinned next to the arrow.
+    var fullyIn = sx - dr >= 0 && sx + dr <= cam.w && sy - dr >= 0 && sy + dr <= cam.h;
+    var intersects = sx + dr > 0 && sx - dr < cam.w && sy + dr > 0 && sy - dr < cam.h;
+    if (!intersects) return;
     var collected = site.vis === 'collected';
     ctx.save();
     if (collected) ctx.globalAlpha = 0.55;
@@ -417,29 +460,37 @@
     ctx.textAlign = 'center';
     var label = site.name.toUpperCase() + (collected ? ' · SURVEYED' : '');
     var lw = ctx.measureText(label).width;
-    var shipNear = ship && Math.hypot(sx - (ship.x - cam.x), sy - (ship.y - cam.y)) < 80;
-    var ly = sy + dr + (shipNear ? 30 : 15);
+    var lx, ly;
+    if (!fullyIn) {
+      // Arrow mode: pin the label next to the edge arrow, offset inward
+      // from whichever edge the arrow sits on.
+      var ax = Math.max(16, Math.min(cam.w - 16, sx));
+      var ay = Math.max(16, Math.min(cam.h - 16, sy));
+      lx = ax;
+      ly = ay;
+      if (ax <= 16) lx = ax + 42;
+      else if (ax >= cam.w - 16) lx = ax - 42;
+      if (ay <= 16) ly = ay + 26;
+      else if (ay >= cam.h - 16) ly = ay - 26;
+    } else {
+      var shipNear = ship && Math.hypot(sx - (ship.x - cam.x), sy - (ship.y - cam.y)) < 80;
+      ly = sy + dr + (shipNear ? 30 : 15);
+      lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, sx));
+    }
     // Keep the label below the top bar (58 screen px) and on-canvas.
     // ly is in world units inside the zoom transform.
     ly = Math.max(ly, 58 / C.CAM_ZOOM + 11);
     ly = Math.min(ly, cam.h - 8);
-    var lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, sx));
-    // Keep the label out from under the HUD panels drawn on top (survey
-    // log top-right, minimap bottom-right). Test the pill's full canvas
-    // box, not just its baseline, so a label straddling a panel edge is
-    // still caught. Screen px = world units * ZOOM.
-    var z = C.CAM_ZOOM;
-    var labL = (lx - lw / 2 - 5) * z;
-    var labR = (lx + lw / 2 + 5) * z;
-    var labT = (ly - 11) * z;
-    var labB = (ly + 5) * z;
-    if (labB > 50 && labT < 245 && labR > 640 && labL < 948) lx = 640 / z - lw / 2 - 4;
-    if (labB > 444 && labT < 600 && labR > 812 && labL < 956) lx = 812 / z - lw / 2 - 4;
     lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, lx));
     // Keep the label out from under the centred popup (drawn on top later).
+    // This runs FIRST: pushing a label below the popup can land it on the
+    // log panel's top edge, so the panel avoidance below re-checks the
+    // final position.
+    var z = C.CAM_ZOOM;
+    var labL, labR, labT, labB;
     if (popup) {
-      var pw = 340;
-      var ph = popup.kind === 'scan' ? 108 : (popup.clue ? 112 : 92);
+      var pw = 400;
+      var ph = popup.kind === 'scan' ? 110 : (popup.clue ? 114 : 92);
       var px0 = (C.CANVAS_W - pw) / 2;
       var py0 = 70;
       labL = (lx - lw / 2 - 5) * z;
@@ -451,6 +502,18 @@
         ly = Math.min(ly, cam.h - 8);
       }
     }
+    // Keep the label out from under the HUD panels drawn on top (survey
+    // log right, minimap bottom-right). Test the pill's full canvas
+    // box, not just its baseline, so a label straddling a panel edge is
+    // still caught. Screen px = world units * ZOOM. Rects match SE.C
+    // (log 584..944 x 190..400; minimap circle 804..948 x 436..580).
+    labL = (lx - lw / 2 - 5) * z;
+    labR = (lx + lw / 2 + 5) * z;
+    labT = (ly - 11) * z;
+    labB = (ly + 5) * z;
+    if (labB > 184 && labT < 406 && labR > 578 && labL < 950) lx = 578 / z - lw / 2 - 4;
+    if (labB > 430 && labT < 586 && labR > 798 && labL < 954) lx = 798 / z - lw / 2 - 4;
+    lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, lx));
     ctx.fillStyle = 'rgba(7, 8, 24, 0.72)';
     ctx.fillRect(lx - lw / 2 - 5, ly - 11, lw + 10, 16);
     ctx.fillStyle = site.vis === 'scanned' ? C.COLORS.cyan : C.COLORS.ivory;
@@ -478,8 +541,10 @@
     }
     ctx.translate(sx, sy);
     ctx.rotate(ship.angle);
-    // Twice the base draw scale so the silhouette reads at a glance.
-    ctx.scale(2, 2);
+    // 0.6x the base draw scale: the 36u hull draws 21.6u long, about 1/6.5
+    // of the 140u giant diameter, so the ship reads small against the
+    // planets (v3r2 framing rule). The flame scales with it.
+    ctx.scale(0.6, 0.6);
     // Thrust flame: layered gradient, amber outer -> orange -> blue-white core.
     if (ship.thrusting) {
       var flick = 0.8 + 0.4 * Math.sin(now * 31);

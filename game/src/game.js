@@ -253,6 +253,9 @@
       ctx.save();
       ctx.scale(C.CAM_ZOOM, C.CAM_ZOOM);
       SE.drawStars(ctx, g.cam, g.now);
+      // Diagnostic: sites the renderer replaced with an edge arrow this
+      // frame (read-only, for capture scripts). Reset before the site loop.
+      SE._edgeArrows = [];
       for (var i = 0; i < g.world.sites.length; i++) {
         SE.drawSite(ctx, g.world.sites[i], g.cam, g.now, g.ship,
           g.popup && g.now <= g.popup.until ? g.popup : null);
@@ -281,7 +284,7 @@
         SE.drawEnd(ctx, g);
         return;
       }
-      SE.renderLog(ctx, g.log, C.CANVAS_W - 316, 62, 300, 210);
+      SE.renderLog(ctx, g.log, C.LOG_X, C.LOG_Y, C.LOG_W, C.LOG_H);
       SE.drawMinimap(ctx, g);
       SE.drawHint(ctx, g);
       SE.drawPopup(ctx, g);
@@ -305,6 +308,7 @@
         timeLeft: g.timeLeft, cargo: g.cargo, surveyed: g.surveyed,
         logCount: g.log.entries.length,
         sites: sites,
+        arrows: (SE._edgeArrows || []).slice(),
         ui: g.ui,
         cam: g.cam
       };
