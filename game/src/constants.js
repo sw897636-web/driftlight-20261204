@@ -39,11 +39,14 @@
     POPUP_SECONDS: 3.2,
     LOG_PANEL_MAX: 8,
     // Survey-log panel geometry (screen px, canvas 960x600): 360 wide is
-    // 37.5% of the frame (>=28%); right edge sits 16px inside the frame.
-    // Moved down to y=190 so it never collides with the centred popup
-    // (popup ends at y=184). Shared with game.js, hud.js, renderer.js.
-    LOG_X: 584,
-    LOG_Y: 190,
+    // 37.5% of the frame (>=28%). v3.1: bottom-LEFT, bottom edge 16px
+    // above the canvas bottom, so it never covers a planet at top-right
+    // (the centred popup ends at y=184 and the minimap owns
+    // bottom-right). LOG_Y is computed at render time from the content
+    // height (the panel shrinks to its entries); LOG_BOTTOM is the fixed
+    // bottom edge. Shared with game.js, hud.js, renderer.js.
+    LOG_X: 16,
+    LOG_BOTTOM: 584,
     LOG_W: 360,
     LOG_H: 210,
     // Minimap geometry (screen px): R=72 circle, bottom-right.

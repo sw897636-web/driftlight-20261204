@@ -189,6 +189,12 @@
   };
   SE.drawSite = function (ctx, site, cam, now, ship, popup) {
     var C = SE.C;
+    // v3.1: fog of war — a hidden (undiscovered) site is not drawn at
+    // all. Without this, hidden bodies rendered as full bright planets
+    // with no label (the v3r2 shot-2 cyan diamond was a hidden
+    // Cold Cache). Dim blips and visible/scanned/collected bodies still
+    // draw, and every drawn body gets a label in the second pass.
+    if (site.vis === 'hidden') return;
     var sx = site.x - cam.x;
     var sy = site.y - cam.y;
     var r = site.radius;
@@ -202,6 +208,10 @@
     var fullyIn = sx - bodyR >= 0 && sx + bodyR <= cam.w && sy - bodyR >= 0 && sy + bodyR <= cam.h;
     var intersects = sx + bodyR > 0 && sx - bodyR < cam.w && sy + bodyR > 0 && sy - bodyR < cam.h;
     if (!intersects) return;
+    // Record the body's screen circle (drawn, or arrow-marked when cut
+    // by the edge) so the label pass can keep every label off every
+    // other body. Reset each frame in game.js next to _edgeArrows.
+    if (SE._siteScreens) SE._siteScreens.push({ id: site.id, x: sx * C.CAM_ZOOM, y: sy * C.CAM_ZOOM, r: bodyR * C.CAM_ZOOM, vis: site.vis });
     if (!fullyIn) {
       var at = SE.SITE_TYPES[site.type] || { color: '#8a93a8' };
       SE.drawEdgeArrow(ctx, sx, sy, cam, site.vis === 'dim' ? C.COLORS.slate : at.color, site.type);
@@ -438,87 +448,163 @@
     }
   };
   // Site label, drawn in a SECOND pass over all sites (see game.js) so
-  // no site body ever covers another site's label. Dark backing pill
-  // keeps the text readable over the ship, flame or scan rings; the
-  // label drops lower when the ship is close so it clears the hull.
+  // no site body ever covers another site's label. v3.1 rule: a label
+  // may sit ONLY at one of the four positions around its OWN site
+  // (below / above / right / left). It must never dock onto, overlap,
+  // or sit on another object: each candidate pill is tested against the
+  // top bar, the centred popup, the survey-log panel, the minimap,
+  // every other site body, the ship, and every label already placed.
+  // Every site whose body is at least partly in frame gets a label
+  // (dim sensor blips included); a body fully off-frame gets no label
+  // at all (its edge arrow speaks for it). The chosen position and any
+  // fallback are recorded in SE._labels / SE._labelDebug for
+  // capture-script checks.
   SE.drawSiteLabel = function (ctx, site, cam, now, ship, popup) {
     var C = SE.C;
+    var z = C.CAM_ZOOM;
+    if (site.vis === 'hidden') return;
     var sx = site.x - cam.x;
     var sy = site.y - cam.y;
     var r = site.radius;
     var dr = r * (SE.DRAW_SCALE[site.type] || 3);
-    if (site.vis === 'dim' || site.vis === 'hidden') return;
-    // Same edge rule as drawSite: no label for a body fully off-frame;
-    // a body cut by the edge gets its label pinned next to the arrow.
-    var fullyIn = sx - dr >= 0 && sx + dr <= cam.w && sy - dr >= 0 && sy + dr <= cam.h;
-    var intersects = sx + dr > 0 && sx - dr < cam.w && sy + dr > 0 && sy - dr < cam.h;
+    // Effective body radius: dim blips draw small (14u), everything else
+    // at the drawn radius.
+    var br = site.vis === 'dim' ? 14 : dr;
+    var fullyIn = sx - br >= 0 && sx + br <= cam.w && sy - br >= 0 && sy + br <= cam.h;
+    var intersects = sx + br > 0 && sx - br < cam.w && sy + br > 0 && sy - br < cam.h;
     if (!intersects) return;
     var collected = site.vis === 'collected';
+    // A body whose disc does not reach the visible play area at all
+    // (below the 58px top bar) is not really visible — no label for it.
+    // Without this, a dim blip hugging the top edge forces a label that
+    // can only overlap the top bar.
+    var px = sx * z, py = sy * z, pr = br * z;
+    if (px + pr <= 0 || px - pr >= C.CANVAS_W || py + pr <= 58 || py - pr >= C.CANVAS_H) return;
+    // Anchor for the four candidates: the site centre, or the clamped
+    // (in-frame) centre for a body cut by the edge.
+    var ax = fullyIn ? sx : Math.max(0, Math.min(cam.w, sx));
+    var ay = fullyIn ? sy : Math.max(0, Math.min(cam.h, sy));
     ctx.save();
     if (collected) ctx.globalAlpha = 0.55;
     ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
     ctx.textAlign = 'center';
     var label = site.name.toUpperCase() + (collected ? ' · SURVEYED' : '');
     var lw = ctx.measureText(label).width;
-    var lx, ly;
-    if (!fullyIn) {
-      // Arrow mode: pin the label next to the edge arrow, offset inward
-      // from whichever edge the arrow sits on.
-      var ax = Math.max(16, Math.min(cam.w - 16, sx));
-      var ay = Math.max(16, Math.min(cam.h - 16, sy));
-      lx = ax;
-      ly = ay;
-      if (ax <= 16) lx = ax + 42;
-      else if (ax >= cam.w - 16) lx = ax - 42;
-      if (ay <= 16) ly = ay + 26;
-      else if (ay >= cam.h - 16) ly = ay - 26;
-    } else {
-      var shipNear = ship && Math.hypot(sx - (ship.x - cam.x), sy - (ship.y - cam.y)) < 80;
-      ly = sy + dr + (shipNear ? 30 : 15);
-      lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, sx));
-    }
-    // Keep the label below the top bar (58 screen px) and on-canvas.
-    // ly is in world units inside the zoom transform.
-    ly = Math.max(ly, 58 / C.CAM_ZOOM + 11);
-    ly = Math.min(ly, cam.h - 8);
-    lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, lx));
-    // Keep the label out from under the centred popup (drawn on top later).
-    // This runs FIRST: pushing a label below the popup can land it on the
-    // log panel's top edge, so the panel avoidance below re-checks the
-    // final position.
-    var z = C.CAM_ZOOM;
-    var labL, labR, labT, labB;
+    var pw = lw + 10; // pill width, world units
+    var ph = 16; // pill height, world units
+    // Candidate pill centres (world units) around the OWN site only.
+    var cands = [
+      { pos: 'below', x: ax, y: ay + br + 15 },
+      { pos: 'above', x: ax, y: ay - br - 15 },
+      { pos: 'right', x: ax + br + pw / 2 + 4, y: ay },
+      { pos: 'left', x: ax - br - pw / 2 - 4, y: ay }
+    ];
+    // Blockers, all in SCREEN px (canvas 960x600).
+    var W = C.CANVAS_W, H = C.CANVAS_H;
+    var rects = [{ x0: 0, y0: 0, x1: W, y1: 58, what: 'topbar' }];
     if (popup) {
-      var pw = 400;
-      var ph = popup.kind === 'scan' ? 110 : (popup.clue ? 114 : 92);
-      var px0 = (C.CANVAS_W - pw) / 2;
-      var py0 = 70;
-      labL = (lx - lw / 2 - 5) * z;
-      labR = (lx + lw / 2 + 5) * z;
-      labT = (ly - 11) * z;
-      labB = (ly + 5) * z;
-      if (labR > px0 && labL < px0 + pw && labB > py0 && labT < py0 + ph) {
-        ly = (py0 + ph + 4) / z + 11;
-        ly = Math.min(ly, cam.h - 8);
-      }
+      var ph2 = popup.kind === 'scan' ? 110 : (popup.clue ? 114 : 92);
+      rects.push({ x0: (W - 400) / 2, y0: 70, x1: (W + 400) / 2, y1: 70 + ph2, what: 'popup' });
     }
-    // Keep the label out from under the HUD panels drawn on top (survey
-    // log right, minimap bottom-right). Test the pill's full canvas
-    // box, not just its baseline, so a label straddling a panel edge is
-    // still caught. Screen px = world units * ZOOM. Rects match SE.C
-    // (log 584..944 x 190..400; minimap circle 804..948 x 436..580).
-    labL = (lx - lw / 2 - 5) * z;
-    labR = (lx + lw / 2 + 5) * z;
-    labT = (ly - 11) * z;
-    labB = (ly + 5) * z;
-    if (labB > 184 && labT < 406 && labR > 578 && labL < 950) lx = 578 / z - lw / 2 - 4;
-    if (labB > 430 && labT < 586 && labR > 798 && labL < 954) lx = 798 / z - lw / 2 - 4;
-    lx = Math.max(lw / 2 + 6, Math.min(cam.w - lw / 2 - 6, lx));
+    var lr = SE._logRect || { x: 16, y: 374, w: 360, h: 210 };
+    rects.push({ x0: lr.x, y0: lr.y, x1: lr.x + lr.w, y1: lr.y + lr.h, what: 'log' });
+    rects.push({ x0: C.MM_CX - C.MM_R, y0: C.MM_CY - C.MM_R, x1: C.MM_CX + C.MM_R, y1: C.MM_CY + C.MM_R, what: 'minimap' });
+    // Other site bodies + the ship, as circles in screen px.
+    var circles = [];
+    var screens = SE._siteScreens || [];
+    for (var i = 0; i < screens.length; i++) {
+      if (screens[i].id === site.id) continue;
+      circles.push({ x: screens[i].x, y: screens[i].y, r: screens[i].r, what: 'body:' + screens[i].id });
+    }
+    if (ship) {
+      circles.push({ x: (ship.x - cam.x) * z, y: (ship.y - cam.y) * z, r: 22, what: 'ship' });
+    }
+    var placed = SE._placedLabels || [];
+    function pillRect(cx, cy) {
+      return { x0: (cx - pw / 2) * z, y0: (cy - ph / 2) * z, x1: (cx + pw / 2) * z, y1: (cy + ph / 2) * z };
+    }
+    function rectHitsCircle(rc, c) {
+      var nx = Math.max(rc.x0, Math.min(c.x, rc.x1));
+      var ny = Math.max(rc.y0, Math.min(c.y, rc.y1));
+      var dx = c.x - nx, dy = c.y - ny;
+      return dx * dx + dy * dy < c.r * c.r;
+    }
+    function rectHitsRect(a, b) {
+      return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    }
+    function violations(rc) {
+      var v = [];
+      if (rc.x0 < 0 || rc.x1 > W || rc.y0 < 0 || rc.y1 > H) v.push('offcanvas');
+      for (var i2 = 0; i2 < rects.length; i2++) if (rectHitsRect(rc, rects[i2])) v.push(rects[i2].what);
+      for (var j2 = 0; j2 < circles.length; j2++) if (rectHitsCircle(rc, circles[j2])) v.push(circles[j2].what);
+      for (var k2 = 0; k2 < placed.length; k2++) if (rectHitsRect(rc, placed[k2])) v.push('label');
+      return v;
+    }
+    // Slide a candidate pill along its own direction (below: down,
+    // above: up, right: right, left: left) until it clears every HUD
+    // panel it overlaps, or off-canvas (null). The pill never slides
+    // past a body / the ship / another label — those still score 10 and
+    // can only lose the direction, never move it.
+    function slideClear(cx, cy, dir) {
+      var px = cx * z, py = cy * z;
+      var hw = pw / 2 * z, hh = ph / 2 * z;
+      for (var s = 0; s < 3; s++) {
+        var r = { x0: px - hw, y0: py - hh, x1: px + hw, y1: py + hh };
+        var blocked = null;
+        for (var i3 = 0; i3 < rects.length; i3++) {
+          if (rectHitsRect(r, rects[i3])) { blocked = rects[i3]; break; }
+        }
+        if (!blocked) return [px / z, py / z];
+        if (dir === 'below') py = blocked.y1 + 4 + hh;
+        else if (dir === 'above') py = blocked.y0 - 4 - hh;
+        else if (dir === 'right') px = blocked.x1 + 4 + hw;
+        else px = blocked.x0 - 4 - hw;
+        if (px - hw < 0 || px + hw > W || py - hh < 0 || py + hh > H) return null;
+      }
+      return null;
+    }
+    var best = null, bestV = null, bestScore = Infinity;
+    for (var c = 0; c < cands.length; c++) {
+      // Slide the candidate along its own direction until it clears
+      // every HUD panel (popup / top bar / log / minimap). The label
+      // stays on its own site's side — below stays below, just further
+      // out — it never docks onto another object. A slide that runs
+      // off-canvas kills that direction.
+      var slid = slideClear(cands[c].x, cands[c].y, cands[c].pos);
+      if (!slid) continue;
+      var rc = pillRect(slid[0], slid[1]);
+      var v = violations(rc);
+      if (v.length === 0) { best = { pos: cands[c].pos, x: slid[0], y: slid[1] }; bestV = []; bestScore = 0; break; }
+      // Fallback scoring: a body / ship / label hit costs 10, a panel
+      // hit costs 1 — a label over a flat panel is readable and still
+      // tied to its site, a label on another body is not.
+      var score = 0;
+      for (var m = 0; m < v.length; m++) {
+        score += (v[m].indexOf('body:') === 0 || v[m] === 'ship' || v[m] === 'label') ? 10 : 1;
+      }
+      if (score < bestScore) { best = { pos: cands[c].pos, x: slid[0], y: slid[1] }; bestV = v; bestScore = score; }
+    }
+    if (!best) { ctx.restore(); return; } // no side of the site has room: no label beats a wrong one
+    // Only a CLEAN placement is drawn. A fallback pill would land on
+    // another body (the exact bug being fixed), under a HUD panel that
+    // is painted over it (invisible), or clipped by the canvas edge —
+    // all worse than no label: the edge arrow already marks a body cut
+    // by the frame. The skipped fallback is still recorded in
+    // _labelDebug so the capture check can flag the frame for reframing.
+    if (bestV.length > 0) {
+      if (SE._labelDebug) SE._labelDebug.push({ siteId: site.id, name: site.name, pos: best.pos, fallback: true, violations: bestV, skipped: true });
+      ctx.restore();
+      return;
+    }
+    var rc2 = pillRect(best.x, best.y);
     ctx.fillStyle = 'rgba(7, 8, 24, 0.72)';
-    ctx.fillRect(lx - lw / 2 - 5, ly - 11, lw + 10, 16);
+    ctx.fillRect(best.x - pw / 2, best.y - ph / 2, pw, ph);
     ctx.fillStyle = site.vis === 'scanned' ? C.COLORS.cyan : C.COLORS.ivory;
-    ctx.fillText(label, lx, ly);
+    ctx.fillText(label, best.x, best.y + 3);
     ctx.restore();
+    if (SE._placedLabels) SE._placedLabels.push(rc2);
+    if (SE._labels) SE._labels.push({ siteId: site.id, name: site.name, x0: rc2.x0, y0: rc2.y0, x1: rc2.x1, y1: rc2.y1, pos: best.pos });
+    if (SE._labelDebug) SE._labelDebug.push({ siteId: site.id, name: site.name, pos: best.pos, fallback: bestV.length > 0, violations: bestV });
   };
   SE.drawShip = function (ctx, ship, cam, now) {
     var C = SE.C;

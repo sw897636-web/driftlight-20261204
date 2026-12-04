@@ -247,6 +247,17 @@
       var ctx = canvas.getContext('2d');
       var C = SE.C;
       g.cam = SE.getCamera(g.ship, C.CANVAS_W, C.CANVAS_H);
+      // v3.1: survey log sits bottom-left, bottom-anchored, shrinking to
+      // its entries (same height formula as renderLog). The rect is shared
+      // with the label-avoidance pass so labels never dock onto the panel.
+      var logN = Math.max(g.log.entries.slice(-C.LOG_PANEL_MAX).length, 1);
+      var logH = Math.min(C.LOG_H, 28 + logN * 20 + 8);
+      SE._logRect = { x: C.LOG_X, y: C.LOG_BOTTOM - logH, w: C.LOG_W, h: logH };
+      // Diagnostics for the label pass and capture scripts.
+      SE._siteScreens = [];
+      SE._placedLabels = [];
+      SE._labels = [];
+      SE._labelDebug = [];
       ctx.clearRect(0, 0, C.CANVAS_W, C.CANVAS_H);
       // Backdrop in screen space, then the world layer under the zoom.
       SE.drawSky(ctx, g.now);
@@ -284,7 +295,7 @@
         SE.drawEnd(ctx, g);
         return;
       }
-      SE.renderLog(ctx, g.log, C.LOG_X, C.LOG_Y, C.LOG_W, C.LOG_H);
+      SE.renderLog(ctx, g.log, SE._logRect.x, SE._logRect.y, SE._logRect.w, C.LOG_H);
       SE.drawMinimap(ctx, g);
       SE.drawHint(ctx, g);
       SE.drawPopup(ctx, g);
@@ -309,6 +320,9 @@
         logCount: g.log.entries.length,
         sites: sites,
         arrows: (SE._edgeArrows || []).slice(),
+        labels: (SE._labels || []).slice(),
+        labelDebug: (SE._labelDebug || []).slice(),
+        logRect: SE._logRect || null,
         ui: g.ui,
         cam: g.cam
       };
